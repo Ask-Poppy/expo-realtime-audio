@@ -9,7 +9,6 @@ private let PLAYBACK_COMPLETE_EVENT = "onPlaybackComplete"
 public class AudioStreamModule: Module {
     private var audioEngine: AVAudioEngine?
     private var isRecording = false
-    private var isSessionConfiguredForRecording = false
     private var startTime: Date?
     private var totalSize: Int64 = 0
     private var accumulatedData = Data()
@@ -219,7 +218,6 @@ public class AudioStreamModule: Module {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
         try session.setActive(true)
-        isSessionConfiguredForRecording = true
     }
 
     private func setupResampler(from inputFormat: AVAudioFormat) {
@@ -251,8 +249,24 @@ public class AudioStreamModule: Module {
         let sampleRate = config["sampleRate"] as? Double ?? 24000
         let channels = config["channels"] as? UInt32 ?? 1
 
+        let audioSessionConfig = config["audioSession"] as? [String: Any] ?? [:]
+        let allowBluetooth = audioSessionConfig["allowBluetooth"] as? Bool ?? true
+        let mixWithOthers = audioSessionConfig["mixWithOthers"] as? Bool ?? true
+        let defaultToSpeaker = audioSessionConfig["defaultToSpeaker"] as? Bool ?? true
+
+        var options: AVAudioSession.CategoryOptions = []
+        if allowBluetooth {
+            options.insert(.allowBluetooth)
+        }
+        if mixWithOthers {
+            options.insert(.mixWithOthers)
+        }
+        if defaultToSpeaker {
+            options.insert(.defaultToSpeaker)
+        }
+
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .mixWithOthers, .defaultToSpeaker])
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
         try session.setActive(true)
 
         playbackFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: channels, interleaved: false)
@@ -475,7 +489,6 @@ public class AudioStreamModule: Module {
         resamplerInputFormat = nil
         resamplerOutputFormat = nil
         resamplerOutputBuffer = nil
-        isSessionConfiguredForRecording = false
         try? AVAudioSession.sharedInstance().setActive(false)
     }
 

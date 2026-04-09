@@ -30,6 +30,11 @@ declare class AudioStreamModuleType extends NativeModule<AudioStreamEvents> {
   startPlayback(config: {
     sampleRate?: number;
     channels?: number;
+    audioSession?: {
+      allowBluetooth?: boolean;
+      mixWithOthers?: boolean;
+      defaultToSpeaker?: boolean;
+    };
   }): Promise<void>;
   playChunk(base64Data: string): Promise<void>;
   endPlayback(): Promise<void>;

@@ -49,6 +49,7 @@
     "lint": "biome lint .",
     "lint:swift": "swiftlint lint ios --strict",
     "check": "biome check --write .",
+    "test": "bun test --preload ./src/__tests__/preload.ts src/__tests__",
     "typecheck": "tsc --noEmit",
     "ci": "biome check . && swiftformat --lint ios && bun run lint:swift && bun run build:swift && bun run typecheck"
   },
@@ -59,8 +60,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.3.5",
+    "@happy-dom/global-registrator": "^20.8.9",
+    "@testing-library/react": "^16.3.2",
     "@types/react": "~18.3.0",
     "expo": "~54.0.0",
+    "happy-dom": "^20.8.9",
+    "react-dom": "19.2.3",
     "typescript": "~5.6.0"
   }
 }
