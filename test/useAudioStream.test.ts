@@ -31,7 +31,7 @@ mock.module("expo", () => ({
 }));
 
 // Importing after mock setup so the mock is in place
-const { default: AudioStreamModule } = await import("../AudioStreamModule");
+const { default: AudioStreamModule } = await import("../src/AudioStreamModule");
 
 function resetMocks() {
   mockModule.addListener = mock(() => ({ remove: mock() }));

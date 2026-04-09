@@ -49,7 +49,7 @@
     "lint": "biome lint .",
     "lint:swift": "swiftlint lint ios --strict",
     "check": "biome check --write .",
-    "test": "bun test src/__tests__",
+    "test": "bun test test/",
     "typecheck": "tsc --noEmit",
     "ci": "biome check . && swiftformat --lint ios && bun run lint:swift && bun run build:swift && bun run typecheck"
   },
