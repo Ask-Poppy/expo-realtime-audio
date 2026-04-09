@@ -14,10 +14,10 @@ export type {
   AudioChunkEvent,
   AudioErrorEvent,
   AudioSessionConfig,
-  RecordingConfig,
-  PlaybackConfig,
-  RecordingResult,
   PermissionResult,
+  PlaybackConfig,
+  RecordingConfig,
+  RecordingResult,
 };
 
 // Re-export the native module for advanced usage

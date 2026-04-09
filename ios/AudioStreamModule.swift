@@ -40,7 +40,9 @@ public class AudioStreamModule: Module {
 
         OnDestroy {
             self.cleanup()
-            self.cleanupPlayback()
+            self.playbackQueue.sync {
+                self.cleanupPlayback()
+            }
         }
 
         AsyncFunction("requestPermissions") { (promise: Promise) in
@@ -75,9 +77,8 @@ public class AudioStreamModule: Module {
         }
 
         AsyncFunction("startRecording") { (config: [String: Any], promise: Promise) in
-            guard !self.isRecording else {
-                promise.reject("ALREADY_RECORDING", "Recording is already in progress")
-                return
+            if self.isRecording {
+                self.stopRecordingInternal()
             }
 
             self.targetSampleRate = config["sampleRate"] as? Double ?? 16000
@@ -99,9 +100,7 @@ public class AudioStreamModule: Module {
                     defaultToSpeaker: defaultToSpeaker
                 )
 
-                if self.audioEngine == nil {
-                    self.audioEngine = AVAudioEngine()
-                }
+                self.audioEngine = AVAudioEngine()
 
                 guard let engine = self.audioEngine else {
                     promise.reject("START_ERROR", "Failed to create audio engine")
@@ -140,6 +139,8 @@ public class AudioStreamModule: Module {
                     "mimeType": "audio/pcm",
                 ])
             } catch {
+                self.stopRecordingInternal()
+                self.audioEngine = nil
                 promise.reject("START_ERROR", "Failed to start recording: \(error.localizedDescription)")
             }
         }
@@ -190,8 +191,12 @@ public class AudioStreamModule: Module {
         }
 
         AsyncFunction("stopPlayback") { (promise: Promise) in
-            self.cleanupPlayback()
-            promise.resolve(nil)
+            self.playbackQueue.async {
+                self.cleanupPlayback()
+                DispatchQueue.main.async {
+                    promise.resolve(nil)
+                }
+            }
         }
     }
 
@@ -200,8 +205,6 @@ public class AudioStreamModule: Module {
         mixWithOthers: Bool = true,
         defaultToSpeaker: Bool = true
     ) throws {
-        guard !isSessionConfiguredForRecording else { return }
-
         var options: AVAudioSession.CategoryOptions = []
         if allowBluetooth {
             options.insert(.allowBluetooth)
