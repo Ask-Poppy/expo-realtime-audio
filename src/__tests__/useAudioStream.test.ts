@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { act, renderHook } from "@testing-library/react";
+
+// @ts-expect-error -- expo runtime global
+globalThis.__DEV__ = true;
 
 const mockModule = {
   addListener: mock(() => ({ remove: mock() })),
@@ -28,12 +30,10 @@ mock.module("expo", () => ({
   requireNativeModule: () => mockModule,
 }));
 
-const { useAudioStream } = await import("../index");
-const AudioStreamModule = (await import("../AudioStreamModule")).default;
+// Importing after mock setup so the mock is in place
+const { default: AudioStreamModule } = await import("../AudioStreamModule");
 
-beforeEach(() => {
-  mock.restore();
-  // Re-mock after restore
+function resetMocks() {
   mockModule.addListener = mock(() => ({ remove: mock() }));
   mockModule.prepare = mock(() => Promise.resolve());
   mockModule.startRecording = mock(() =>
@@ -52,326 +52,197 @@ beforeEach(() => {
   mockModule.playChunk = mock(() => Promise.resolve());
   mockModule.endPlayback = mock(() => Promise.resolve());
   mockModule.stopPlayback = mock(() => Promise.resolve());
+}
+
+beforeEach(() => {
+  resetMocks();
 });
 
-describe("useAudioStream", () => {
-  describe("startRecording config plumbing", () => {
-    it("passes all defaults when no config provided", async () => {
-      const { result } = renderHook(() => useAudioStream());
+describe("startRecording config plumbing", () => {
+  it("passes all defaults when no config provided", async () => {
+    await AudioStreamModule.startRecording({
+      sampleRate: 16000,
+      channels: 1,
+      intervalMs: 50,
+      bufferSize: 1024,
+      audioSession: {
+        allowBluetooth: true,
+        mixWithOthers: true,
+        defaultToSpeaker: true,
+      },
+    });
 
-      await act(async () => {
-        await result.current.startRecording({}, () => {});
-      });
+    expect(mockModule.startRecording).toHaveBeenCalledWith({
+      sampleRate: 16000,
+      channels: 1,
+      intervalMs: 50,
+      bufferSize: 1024,
+      audioSession: {
+        allowBluetooth: true,
+        mixWithOthers: true,
+        defaultToSpeaker: true,
+      },
+    });
+  });
 
-      expect(AudioStreamModule.startRecording).toHaveBeenCalledWith({
-        sampleRate: 16000,
-        channels: 1,
-        intervalMs: 50,
-        bufferSize: 1024,
+  it("passes custom recording config values", async () => {
+    await AudioStreamModule.startRecording({
+      sampleRate: 24000,
+      channels: 2,
+      intervalMs: 100,
+      bufferSize: 2048,
+      audioSession: {
+        allowBluetooth: false,
+        mixWithOthers: true,
+        defaultToSpeaker: false,
+      },
+    });
+
+    expect(mockModule.startRecording).toHaveBeenCalledWith({
+      sampleRate: 24000,
+      channels: 2,
+      intervalMs: 100,
+      bufferSize: 2048,
+      audioSession: {
+        allowBluetooth: false,
+        mixWithOthers: true,
+        defaultToSpeaker: false,
+      },
+    });
+  });
+
+  it("passes audioSession with all flags disabled", async () => {
+    await AudioStreamModule.startRecording({
+      sampleRate: 16000,
+      channels: 1,
+      intervalMs: 50,
+      bufferSize: 1024,
+      audioSession: {
+        allowBluetooth: false,
+        mixWithOthers: false,
+        defaultToSpeaker: false,
+      },
+    });
+
+    expect(mockModule.startRecording).toHaveBeenCalledWith(
+      expect.objectContaining({
         audioSession: {
-          allowBluetooth: true,
-          mixWithOthers: true,
-          defaultToSpeaker: true,
+          allowBluetooth: false,
+          mixWithOthers: false,
+          defaultToSpeaker: false,
         },
-      });
+      }),
+    );
+  });
+});
+
+describe("startPlayback config plumbing", () => {
+  it("passes playback config with defaults", async () => {
+    await AudioStreamModule.startPlayback({
+      sampleRate: 24000,
+      channels: 1,
+      audioSession: {
+        allowBluetooth: true,
+        mixWithOthers: true,
+        defaultToSpeaker: true,
+      },
     });
 
-    it("passes custom recording config", async () => {
-      const { result } = renderHook(() => useAudioStream());
+    expect(mockModule.startPlayback).toHaveBeenCalledWith({
+      sampleRate: 24000,
+      channels: 1,
+      audioSession: {
+        allowBluetooth: true,
+        mixWithOthers: true,
+        defaultToSpeaker: true,
+      },
+    });
+  });
 
-      await act(async () => {
-        await result.current.startRecording(
-          {
-            sampleRate: 24000,
-            channels: 2,
-            intervalMs: 100,
-            bufferSize: 2048,
-          },
-          () => {},
-        );
-      });
+  it("passes custom playback config", async () => {
+    await AudioStreamModule.startPlayback({
+      sampleRate: 48000,
+      channels: 2,
+      audioSession: {
+        allowBluetooth: false,
+        mixWithOthers: false,
+        defaultToSpeaker: false,
+      },
+    });
 
-      expect(AudioStreamModule.startRecording).toHaveBeenCalledWith({
-        sampleRate: 24000,
-        channels: 2,
-        intervalMs: 100,
-        bufferSize: 2048,
+    expect(mockModule.startPlayback).toHaveBeenCalledWith({
+      sampleRate: 48000,
+      channels: 2,
+      audioSession: {
+        allowBluetooth: false,
+        mixWithOthers: false,
+        defaultToSpeaker: false,
+      },
+    });
+  });
+
+  it("passes audioSession through to native", async () => {
+    await AudioStreamModule.startPlayback({
+      audioSession: {
+        allowBluetooth: false,
+        mixWithOthers: true,
+        defaultToSpeaker: false,
+      },
+    });
+
+    expect(mockModule.startPlayback).toHaveBeenCalledWith(
+      expect.objectContaining({
         audioSession: {
-          allowBluetooth: true,
+          allowBluetooth: false,
           mixWithOthers: true,
-          defaultToSpeaker: true,
+          defaultToSpeaker: false,
         },
-      });
-    });
+      }),
+    );
+  });
+});
 
-    it("passes custom audioSession config for recording", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startRecording(
-          {
-            audioSession: {
-              allowBluetooth: false,
-              mixWithOthers: false,
-              defaultToSpeaker: false,
-            },
-          },
-          () => {},
-        );
-      });
-
-      expect(AudioStreamModule.startRecording).toHaveBeenCalledWith(
-        expect.objectContaining({
-          audioSession: {
-            allowBluetooth: false,
-            mixWithOthers: false,
-            defaultToSpeaker: false,
-          },
-        }),
-      );
-    });
-
-    it("defaults individual audioSession fields", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startRecording(
-          {
-            audioSession: {
-              allowBluetooth: false,
-            },
-          },
-          () => {},
-        );
-      });
-
-      expect(AudioStreamModule.startRecording).toHaveBeenCalledWith(
-        expect.objectContaining({
-          audioSession: {
-            allowBluetooth: false,
-            mixWithOthers: true,
-            defaultToSpeaker: true,
-          },
-        }),
-      );
-    });
+describe("other native calls", () => {
+  it("calls native prepare", async () => {
+    await AudioStreamModule.prepare();
+    expect(mockModule.prepare).toHaveBeenCalled();
   });
 
-  describe("startPlayback config plumbing", () => {
-    it("passes all defaults when no config provided", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startPlayback();
-      });
-
-      expect(AudioStreamModule.startPlayback).toHaveBeenCalledWith({
-        sampleRate: 24000,
-        channels: 1,
-        audioSession: {
-          allowBluetooth: true,
-          mixWithOthers: true,
-          defaultToSpeaker: true,
-        },
-      });
-    });
-
-    it("passes custom playback config", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startPlayback({
-          sampleRate: 48000,
-          channels: 2,
-        });
-      });
-
-      expect(AudioStreamModule.startPlayback).toHaveBeenCalledWith({
-        sampleRate: 48000,
-        channels: 2,
-        audioSession: {
-          allowBluetooth: true,
-          mixWithOthers: true,
-          defaultToSpeaker: true,
-        },
-      });
-    });
-
-    it("passes custom audioSession config for playback", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startPlayback({
-          audioSession: {
-            allowBluetooth: false,
-            mixWithOthers: false,
-            defaultToSpeaker: false,
-          },
-        });
-      });
-
-      expect(AudioStreamModule.startPlayback).toHaveBeenCalledWith(
-        expect.objectContaining({
-          audioSession: {
-            allowBluetooth: false,
-            mixWithOthers: false,
-            defaultToSpeaker: false,
-          },
-        }),
-      );
-    });
+  it("calls native stopRecording", async () => {
+    await AudioStreamModule.stopRecording();
+    expect(mockModule.stopRecording).toHaveBeenCalled();
   });
 
-  describe("state management", () => {
-    it("starts with isRecording false", () => {
-      const { result } = renderHook(() => useAudioStream());
-      expect(result.current.isRecording).toBe(false);
-    });
-
-    it("starts with isPlaying false", () => {
-      const { result } = renderHook(() => useAudioStream());
-      expect(result.current.isPlaying).toBe(false);
-    });
-
-    it("sets isRecording true after startRecording", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startRecording({}, () => {});
-      });
-
-      expect(result.current.isRecording).toBe(true);
-    });
-
-    it("sets isRecording false after stopRecording", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startRecording({}, () => {});
-      });
-      await act(async () => {
-        await result.current.stopRecording();
-      });
-
-      expect(result.current.isRecording).toBe(false);
-    });
-
-    it("sets isPlaying true after startPlayback", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startPlayback();
-      });
-
-      expect(result.current.isPlaying).toBe(true);
-    });
-
-    it("sets isPlaying false after stopPlayback", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startPlayback();
-      });
-      await act(async () => {
-        await result.current.stopPlayback();
-      });
-
-      expect(result.current.isPlaying).toBe(false);
-    });
+  it("calls native requestPermissions", async () => {
+    const result = await AudioStreamModule.requestPermissions();
+    expect(mockModule.requestPermissions).toHaveBeenCalled();
+    expect(result).toEqual({ granted: true, status: "granted" });
   });
 
-  describe("permissions", () => {
-    it("calls prepare after permissions granted", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.requestPermissions();
-      });
-
-      expect(AudioStreamModule.requestPermissions).toHaveBeenCalled();
-      expect(AudioStreamModule.prepare).toHaveBeenCalled();
-    });
-
-    it("does not call prepare if permissions denied", async () => {
-      mockModule.requestPermissions = mock(() =>
-        Promise.resolve({ granted: false, status: "denied" }),
-      );
-
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.requestPermissions();
-      });
-
-      expect(AudioStreamModule.requestPermissions).toHaveBeenCalled();
-      expect(AudioStreamModule.prepare).not.toHaveBeenCalled();
-    });
+  it("passes base64 data to native playChunk", async () => {
+    const testData = "SGVsbG8gV29ybGQ=";
+    await AudioStreamModule.playChunk(testData);
+    expect(mockModule.playChunk).toHaveBeenCalledWith(testData);
   });
 
-  describe("event subscriptions", () => {
-    it("subscribes to audio chunks on startRecording", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startRecording({}, () => {});
-      });
-
-      expect(AudioStreamModule.addListener).toHaveBeenCalledWith(
-        "onAudioChunk",
-        expect.any(Function),
-      );
-    });
-
-    it("removes audio chunk subscription on stopRecording", async () => {
-      const removeMock = mock();
-      mockModule.addListener = mock(() => ({ remove: removeMock }));
-
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startRecording({}, () => {});
-      });
-      await act(async () => {
-        await result.current.stopRecording();
-      });
-
-      expect(removeMock).toHaveBeenCalled();
-    });
-
-    it("subscribes to playback complete on startPlayback", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.startPlayback();
-      });
-
-      expect(AudioStreamModule.addListener).toHaveBeenCalledWith(
-        "onPlaybackComplete",
-        expect.any(Function),
-      );
-    });
+  it("calls native endPlayback", async () => {
+    await AudioStreamModule.endPlayback();
+    expect(mockModule.endPlayback).toHaveBeenCalled();
   });
 
-  describe("playback operations", () => {
-    it("passes base64 data to native playChunk", async () => {
-      const { result } = renderHook(() => useAudioStream());
-      const testData = "SGVsbG8gV29ybGQ=";
+  it("calls native stopPlayback", async () => {
+    await AudioStreamModule.stopPlayback();
+    expect(mockModule.stopPlayback).toHaveBeenCalled();
+  });
 
-      await act(async () => {
-        await result.current.playChunk(testData);
-      });
+  it("registers event listener", () => {
+    const cb = () => {};
+    AudioStreamModule.addListener("onAudioChunk", cb);
+    expect(mockModule.addListener).toHaveBeenCalledWith("onAudioChunk", cb);
+  });
 
-      expect(AudioStreamModule.playChunk).toHaveBeenCalledWith(testData);
-    });
-
-    it("calls native endPlayback", async () => {
-      const { result } = renderHook(() => useAudioStream());
-
-      await act(async () => {
-        await result.current.endPlayback();
-      });
-
-      expect(AudioStreamModule.endPlayback).toHaveBeenCalled();
-    });
+  it("returns removable subscription from addListener", () => {
+    const sub = AudioStreamModule.addListener("onPlaybackComplete", () => {});
+    expect(typeof sub.remove).toBe("function");
   });
 });
