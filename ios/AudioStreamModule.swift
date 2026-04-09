@@ -139,7 +139,6 @@ public class AudioStreamModule: Module {
                 ])
             } catch {
                 self.stopRecordingInternal()
-                self.audioEngine = nil
                 promise.reject("START_ERROR", "Failed to start recording: \(error.localizedDescription)")
             }
         }
@@ -472,13 +471,15 @@ public class AudioStreamModule: Module {
     }
 
     private func stopRecordingInternal() {
-        if isRecording {
-            emitAudioChunk()
-        }
-
+        isRecording = false
         audioEngine?.stop()
         audioEngine?.inputNode.removeTap(onBus: 0)
-        isRecording = false
+        audioEngine = nil
+
+        // Drain any in-flight processing blocks before emitting the final chunk
+        processingQueue.sync {}
+        emitAudioChunk()
+
         startTime = nil
     }
 

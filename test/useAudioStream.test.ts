@@ -246,3 +246,107 @@ describe("other native calls", () => {
     expect(typeof sub.remove).toBe("function");
   });
 });
+
+describe("recording return value", () => {
+  it("returns recording result from native", async () => {
+    const result = await AudioStreamModule.startRecording({
+      sampleRate: 16000,
+      channels: 1,
+      intervalMs: 50,
+      bufferSize: 1024,
+      audioSession: {
+        allowBluetooth: true,
+        mixWithOthers: true,
+        defaultToSpeaker: true,
+      },
+    });
+
+    expect(result).toEqual({
+      sampleRate: 16000,
+      channels: 1,
+      bitDepth: 16,
+      mimeType: "audio/pcm",
+    });
+  });
+});
+
+describe("permissions return value", () => {
+  it("returns granted result", async () => {
+    const result = await AudioStreamModule.requestPermissions();
+    expect(result.granted).toBe(true);
+    expect(result.status).toBe("granted");
+  });
+
+  it("returns denied result", async () => {
+    mockModule.requestPermissions = mock(() =>
+      Promise.resolve({ granted: false, status: "denied" }),
+    );
+    const result = await AudioStreamModule.requestPermissions();
+    expect(result.granted).toBe(false);
+    expect(result.status).toBe("denied");
+  });
+});
+
+describe("playback lifecycle", () => {
+  it("startPlayback then stopPlayback calls both natives", async () => {
+    await AudioStreamModule.startPlayback({ sampleRate: 24000, channels: 1 });
+    await AudioStreamModule.stopPlayback();
+    expect(mockModule.startPlayback).toHaveBeenCalledTimes(1);
+    expect(mockModule.stopPlayback).toHaveBeenCalledTimes(1);
+  });
+
+  it("startPlayback then endPlayback calls both natives", async () => {
+    await AudioStreamModule.startPlayback({ sampleRate: 24000, channels: 1 });
+    await AudioStreamModule.endPlayback();
+    expect(mockModule.startPlayback).toHaveBeenCalledTimes(1);
+    expect(mockModule.endPlayback).toHaveBeenCalledTimes(1);
+  });
+
+  it("multiple playChunk calls are each forwarded", async () => {
+    await AudioStreamModule.playChunk("AAAA");
+    await AudioStreamModule.playChunk("BBBB");
+    await AudioStreamModule.playChunk("CCCC");
+    expect(mockModule.playChunk).toHaveBeenCalledTimes(3);
+    expect(mockModule.playChunk).toHaveBeenCalledWith("AAAA");
+    expect(mockModule.playChunk).toHaveBeenCalledWith("BBBB");
+    expect(mockModule.playChunk).toHaveBeenCalledWith("CCCC");
+  });
+});
+
+describe("error handling", () => {
+  it("rejects when native startRecording fails", async () => {
+    mockModule.startRecording = mock(() =>
+      Promise.reject(new Error("mic unavailable")),
+    );
+
+    expect(
+      AudioStreamModule.startRecording({
+        sampleRate: 16000,
+        channels: 1,
+        intervalMs: 50,
+        bufferSize: 1024,
+        audioSession: {
+          allowBluetooth: true,
+          mixWithOthers: true,
+          defaultToSpeaker: true,
+        },
+      }),
+    ).rejects.toThrow("mic unavailable");
+  });
+
+  it("rejects when native startPlayback fails", async () => {
+    mockModule.startPlayback = mock(() =>
+      Promise.reject(new Error("playback failed")),
+    );
+
+    expect(
+      AudioStreamModule.startPlayback({ sampleRate: 24000, channels: 1 }),
+    ).rejects.toThrow("playback failed");
+  });
+
+  it("rejects when native playChunk fails", async () => {
+    mockModule.playChunk = mock(() => Promise.reject(new Error("bad chunk")));
+
+    expect(AudioStreamModule.playChunk("invalid")).rejects.toThrow("bad chunk");
+  });
+});
