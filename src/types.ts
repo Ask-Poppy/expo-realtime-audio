@@ -35,6 +35,8 @@ export interface RecordingConfig {
 export interface PlaybackConfig {
   sampleRate?: number;
   channels?: number;
+  /** iOS audio session configuration */
+  audioSession?: AudioSessionConfig;
 }
 
 export interface RecordingResult {

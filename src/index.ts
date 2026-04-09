@@ -14,10 +14,10 @@ export type {
   AudioChunkEvent,
   AudioErrorEvent,
   AudioSessionConfig,
-  RecordingConfig,
-  PlaybackConfig,
-  RecordingResult,
   PermissionResult,
+  PlaybackConfig,
+  RecordingConfig,
+  RecordingResult,
 };
 
 // Re-export the native module for advanced usage
@@ -143,6 +143,11 @@ export function useAudioStream(options: UseAudioStreamOptions = {}) {
       await AudioStreamModule.startPlayback({
         sampleRate: config.sampleRate ?? 24000,
         channels: config.channels ?? 1,
+        audioSession: {
+          allowBluetooth: config.audioSession?.allowBluetooth ?? true,
+          mixWithOthers: config.audioSession?.mixWithOthers ?? true,
+          defaultToSpeaker: config.audioSession?.defaultToSpeaker ?? true,
+        },
       });
 
       setIsPlaying(true);
